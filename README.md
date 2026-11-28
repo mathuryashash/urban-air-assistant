@@ -62,7 +62,7 @@ Navigate severe winter smog and urban air pollution with AI-powered, location-aw
 
 ### User Flow
 1. User selects city, vulnerable groups, commute mode, outdoor habits, cooking fuel, home ventilation
-2. App fetches real-time AQI + 7-day forecast
+2. App fetches real-time AQI + the next 24 local hours of hourly forecast
 3. Decision functions calculate risk, optimal windows, impact estimates
 4. Gemini generates personalized narrative (or fallback template)
 5. UI renders actionable advice, activity recommendations, sustainable alternatives
@@ -80,12 +80,12 @@ Navigate severe winter smog and urban air pollution with AI-powered, location-aw
 - **Secret Management**: Gemini API key in `.env` (gitignored), never logged or committed
 - **Input Validation**: Pydantic models for all API inputs
 - **Prompt Injection Defense**: User text treated as data; decision logic and Gemini input is structured JSON only
-- **Rate Limiting**: Basic in-memory token bucket per IP (or user session)
+- **Rate Limiting**: In-memory sliding window: 30 /api requests per minute per client IP (HTTP 429 with Retry-After); /api/health is exempt
 - **Security Headers**: CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy
 - **CORS**: Restricted (not `*`)
 - **Error Handling**: No stack traces; graceful fallback; logging instead of prints
 - **Async**: httpx with timeouts and retries for external APIs
-- **Caching**: 1-hour TTL on AQI forecasts; 24-hour TTL on geocoding
+- **Caching**: 1-hour TTL on AQI forecasts; 24-hour TTL on geocoding; 15-minute TTL on identical Gemini requests
 
 ## Accessibility
 
@@ -99,7 +99,7 @@ Navigate severe winter smog and urban air pollution with AI-powered, location-aw
 ## Testing
 
 - **Unit Tests**: pytest with mocked Open-Meteo and Gemini APIs
-- **Coverage**: ≥80% on decision logic (core.py, aqi.py, impact.py)
+- **Coverage**: ≥80% on decision logic (core.py, aqi.py, gemini.py)
 - **One-Command Run**: `pytest` with HTML coverage report
 - **CI/CD**: GitHub Actions (lint + tests on push/PR)
 
@@ -172,7 +172,7 @@ gcloud run deploy urban-air-assistant \
 | AI-generated routine narrative | `Gemini` with fallback template | `test_generate_routine_with_gemini()` |
 | Indoor air quality hacks | `advice` endpoint returns strategies by vulnerability + activity | `test_advice_endpoint_hacks()` |
 | Sustainable alternatives | Gemini + fallback; tested for presence and variability | `test_gemini_fallback_routing()` |
-| Real-time AQI + 7-day forecast | Open-Meteo integration with caching | `test_fetch_forecast_caching()` |
+| Real-time AQI + the next 24 local hours of hourly forecast | Open-Meteo integration with caching | `test_fetch_forecast_caching()` |
 | Health advisory per band | `calculate_aqi_band()` returns band label | `test_calculate_aqi_band_boundaries()` |
 | Accessible UI | Semantic HTML, aria-live, keyboard nav, contrast | Manual inspection + Lighthouse audit |
 

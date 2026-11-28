@@ -6,9 +6,11 @@ Input to Gemini is always structured JSON (no free-form user text).
 """
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
+import time
 
 import httpx
 from pydantic import BaseModel, Field
@@ -17,6 +19,8 @@ logger = logging.getLogger(__name__)
 
 # Model is configurable because Gemini model names change; this default was tested on 26 Nov 2026.
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+ADVICE_CACHE_TTL_SECONDS = 900
+_advice_cache: dict[str, tuple[float, "RoutineAdvice"]] = {}
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
 
@@ -189,6 +193,14 @@ async def generate_routine_with_gemini(
         "activity_window": activity_window or {},
     }
 
+    cache_key = hashlib.sha256(
+        (GEMINI_MODEL + json.dumps(prompt_data, sort_keys=True)).encode()
+    ).hexdigest()
+    cached = _advice_cache.get(cache_key)
+    if cached and time.monotonic() - cached[0] < ADVICE_CACHE_TTL_SECONDS:
+        logger.info("Gemini advice cache hit")
+        return cached[1]
+
     system_message = """You are an expert in air quality health guidance for Indian families during winter smog.
 Your role is to generate personalized, actionable daily routines and sustainable alternatives based on:
 1. Current AQI band and health risk score
@@ -267,7 +279,9 @@ Respond with ONLY valid JSON, no markdown, no explanation."""
 
                     parsed = json.loads(text.strip())
                     logger.info("Gemini routine generated successfully")
-                    return RoutineAdvice(**parsed)
+                    advice = RoutineAdvice(**parsed)
+                    _advice_cache[cache_key] = (time.monotonic(), advice)
+                    return advice
 
     except Exception as e:
         logger.error(f"Gemini API error: {e}; falling back to template")

@@ -17,10 +17,11 @@ import uvicorn
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from app import aqi, core, gemini
+from app.ratelimit import RateLimiter
 
 # Local runs read GEMINI_API_KEY from .env; on Cloud Run it comes from Secret Manager.
 load_dotenv()
@@ -48,6 +49,25 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type"],
 )
+
+
+# Per-client rate limit on the API (protects the Gemini quota)
+rate_limiter = RateLimiter(limit=30, window=60.0)
+
+
+@app.middleware("http")
+async def rate_limit(request: Request, call_next):
+    """Return 429 when a client sends too many /api requests per minute."""
+    if request.url.path.startswith("/api/") and request.url.path != "/api/health":
+        forwarded = request.headers.get("x-forwarded-for", "")
+        client = forwarded.split(",")[0].strip() or (request.client.host if request.client else "?")
+        if not rate_limiter.allow(client):
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Too many requests. Please wait a minute and try again."},
+                headers={"Retry-After": "60"},
+            )
+    return await call_next(request)
 
 
 # Security headers middleware
