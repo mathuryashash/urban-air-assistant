@@ -69,7 +69,7 @@ Navigate severe winter smog and urban air pollution with AI-powered, location-aw
 
 ## Google Services Used & Why
 
-- **Google Gemini API** (`google-genai` SDK)
+- **Google Gemini API** (REST `generateContent` via async httpx, model from `GEMINI_MODEL`, key in the `x-goog-api-key` header)
   - Generates natural-language explanations and tailored routine suggestions
   - Input: Structured JSON from decision logic (not free-form user text)
   - Fallback: Deterministic template if unavailable
