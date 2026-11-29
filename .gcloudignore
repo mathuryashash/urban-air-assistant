@@ -1,0 +1,16 @@
+# Files gcloud must never upload with `gcloud run deploy --source .`
+.gcloudignore
+.git/
+.github/
+.gitignore
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+tests/
